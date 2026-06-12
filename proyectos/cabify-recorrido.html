@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Recorrido interactivo · Cabify UX Case Study — Maite Estanga</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:#0a0a0a;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#fff}
+#intro{position:fixed;inset:0;background:#0a0a0a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.25rem;padding:2rem;text-align:center;z-index:300}
+.badge{background:#7C3AED;color:#fff;padding:5px 16px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.05em}
+#intro h1{font-size:clamp(24px,5vw,40px);font-weight:800;line-height:1.15}
+#intro p{font-size:15px;color:rgba(255,255,255,.6);max-width:400px;line-height:1.7}
+.start-btn{background:#fff;color:#0a0a0a;border:none;border-radius:999px;padding:13px 32px;font-size:15px;font-weight:700;cursor:pointer}
+.start-btn:hover{opacity:.85}
+.key-hint{font-size:12px;color:rgba(255,255,255,.3)}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:transparent;cursor:pointer}
+#slide-img{max-width:100%;max-height:100vh;object-fit:contain;display:block}
+#progress{display:none}
+#pfill{height:100%;background:#fff;transition:width .55s cubic-bezier(.16,1,.3,1)}
+#tag{position:fixed;top:16px;right:16px;padding:5px 14px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.06em;opacity:0;transition:opacity .3s;z-index:200;pointer-events:none}
+#nav{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;z-index:200;opacity:0;transition:opacity .3s}
+#nav.on{opacity:1}
+.nb{background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.2);color:#fff;border-radius:999px;padding:7px 18px;font-size:12px;cursor:pointer;white-space:nowrap}
+.nb:hover{background:rgba(255,255,255,.2)}
+.nb:disabled{opacity:.3;pointer-events:none}
+#ctr{font-size:11px;color:rgba(255,255,255,.4);min-width:40px;text-align:center}
+#hint{position:fixed;bottom:58px;left:50%;transform:translateX(-50%);font-size:12px;color:rgba(255,255,255,.5);z-index:200;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap;background:rgba(20,20,20,.9);padding:5px 14px;border-radius:999px;border:.5px solid rgba(255,255,255,.12)}
+#hint.on{opacity:1}
+
+/* ---- added animations ---- */
+#intro>*{opacity:0;animation:introIn .7s cubic-bezier(.22,1,.36,1) forwards}
+#intro .badge{animation-delay:.08s}
+#intro h1{animation-delay:.22s}
+#intro p{animation-delay:.36s}
+#intro .start-btn{animation-delay:.5s}
+#intro .key-hint{animation-delay:.66s}
+@keyframes introIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+#intro.out{animation:introOut .38s ease forwards}
+@keyframes introOut{to{opacity:0;transform:scale(1.02)}}
+#slide-ghost{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100vh;object-fit:contain;opacity:0;pointer-events:none}
+#pfill.pulse{animation:pglow .7s ease-out}
+@keyframes pglow{0%{box-shadow:0 0 0 0 rgba(255,255,255,.8);filter:brightness(1.7)}100%{box-shadow:0 0 14px 3px rgba(255,255,255,0);filter:brightness(1)}}
+#tag.pop{animation:tagPop .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes tagPop{from{transform:scale(.7)}60%{transform:scale(1.06)}to{transform:scale(1)}}
+#hint.on{animation:hintFloat 2.4s ease-in-out .5s infinite}
+@keyframes hintFloat{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-6px)}}
+.nb{transition:background .15s ease,transform .1s ease}
+.nb:active{transform:scale(.92)}
+.start-btn{transition:opacity .2s ease,transform .1s ease}
+.start-btn:active{transform:scale(.96)}
+#vig{position:fixed;inset:-25%;background:radial-gradient(closest-side at 50% 45%,rgba(124,58,237,.09),rgba(124,58,237,.03) 45%,transparent 70%);pointer-events:none;transition:transform 1.4s cubic-bezier(.22,1,.36,1)}
+#vigdark{position:fixed;inset:0;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.38) 100%);pointer-events:none;z-index:150}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* ---- gamified sidebar (growth.design style) ---- */
+#sidebar{position:fixed;left:0;top:0;bottom:0;width:52px;z-index:210;opacity:0;transition:opacity .5s ease .15s;pointer-events:none}
+#sidebar.on{opacity:1;pointer-events:auto}
+#strack{position:absolute;left:22px;top:50%;transform:translateY(-50%);height:60vh;width:6px;background:rgba(255,255,255,.13);border-radius:999px;cursor:pointer;touch-action:none}
+#strack::before{content:"";position:absolute;inset:-6px -10px;border-radius:999px}
+#sfill{position:absolute;top:0;left:0;width:100%;height:0;background:linear-gradient(180deg,#34D399,#22C55E);border-radius:999px;transition:height .55s cubic-bezier(.16,1,.3,1);box-shadow:0 0 10px rgba(34,197,94,.4)}
+#smarker{position:absolute;left:50%;top:0;transform:translate(-50%,-50%);min-width:26px;height:20px;padding:0 5px;background:#14532d;border:1.5px solid #22C55E;color:#fff;border-radius:6px;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;transition:top .55s cubic-bezier(.16,1,.3,1);box-shadow:0 2px 8px rgba(0,0,0,.5);pointer-events:none;z-index:2}
+#smarker.pop{animation:tagPop .4s cubic-bezier(.34,1.56,.64,1)}
+#sflag{position:absolute;left:25px;top:calc(50% + 30vh + 12px);transform:translateX(-50%);font-size:15px;filter:grayscale(.6);transition:filter .4s,transform .4s}
+#sflag.done{filter:none;transform:translateX(-50%) scale(1.25)}
+.mdot{position:absolute;left:50%;width:12px;height:12px;transform:translate(-50%,-50%);border-radius:50%;background:#0a0a0a;border:2px solid var(--mc);opacity:.5;transition:opacity .3s,background .3s,box-shadow .3s;z-index:1}
+.mdot.lit{opacity:1;background:var(--mc);box-shadow:0 0 8px var(--mc)}
+.mdot.hit{animation:mping .6s ease-out}
+@keyframes mping{0%{box-shadow:0 0 0 0 var(--mc)}100%{box-shadow:0 0 0 12px transparent}}
+.mdot::after{content:attr(data-label);position:absolute;left:18px;top:50%;transform:translateY(-50%) translateX(-4px);background:rgba(20,20,20,.95);border:.5px solid rgba(255,255,255,.15);padding:3px 10px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none}
+.mdot:hover::after{opacity:1;transform:translateY(-50%) translateX(0)}
+#toast{position:fixed;top:16px;left:50%;transform:translate(-50%,-220%);padding:9px 20px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;z-index:260;box-shadow:0 6px 24px rgba(0,0,0,.45);transition:transform .55s cubic-bezier(.34,1.56,.64,1);pointer-events:none;white-space:nowrap}
+#toast.show{transform:translate(-50%,0)}
+#subdots{position:fixed;bottom:62px;left:50%;transform:translateX(-50%) translateY(34px);display:flex;gap:6px;z-index:199;opacity:0;transition:opacity .3s}
+#subdots.on{opacity:1}
+#subdots span{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.22);transition:background .3s,transform .3s}
+#subdots span.f{background:#22C55E;transform:scale(1.2)}
+#hint.on~#subdots.on{transform:translateX(-50%) translateY(0)}
+#confetti{position:fixed;inset:0;z-index:500;pointer-events:none;display:none}
+@media(max-width:600px){#sidebar{width:38px}#strack{left:14px;height:52vh}#sflag{left:17px;top:calc(50% + 26vh + 10px)}}
+</style>
+</head>
+<body>
+<a href="cabify.html" id="backlink" style="position:fixed;top:14px;left:16px;z-index:600;color:rgba(255,255,255,.75);font-size:13.5px;font-weight:700;text-decoration:none;background:rgba(20,20,20,.7);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.15);padding:8px 16px;border-radius:999px;transition:color .2s,background .2s" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,.75)'">← Volver al proyecto</a>
+<div id="vig"></div>
+<div id="vigdark"></div>
+<div id="intro">
+  <span class="badge">Diseño UI/UX · TFG Grado en Marketing</span>
+  <h1>Cabify App<br>UX Case Study</h1>
+  <p>Un recorrido por la experiencia de usuario de la app de Cabify: análisis de pantallas, insights psicológicos y propuestas de mejora.</p>
+  <button class="start-btn" id="startbtn">Empezar el recorrido →</button>
+  <span class="key-hint">Flechas ← → · clic · swipe</span>
+</div>
+<div id="progress"><div id="pfill" style="width:0%"></div></div>
+<div id="sidebar">
+  <div id="strack">
+    <div id="sfill"></div>
+    <div id="smarker">1</div>
+  </div>
+  <div id="sflag">🏁</div>
+</div>
+<div id="toast"></div>
+<div id="subdots"></div>
+<canvas id="confetti"></canvas>
+<div id="tag"></div>
+<div id="stage">
+  <img id="slide-ghost" src="" alt="" aria-hidden="true">
+  <img id="slide-img" src="" alt="">
+</div>
+<div id="nav">
+  <button class="nb" id="bp" disabled>← Anterior</button>
+  <span id="ctr"></span>
+  <button class="nb" id="bn">Siguiente →</button>
+</div>
+<div id="hint"></div>
+
+<script>
+const META=[{"slide": 1, "sub": 0, "total": 1}, {"slide": 2, "sub": 0, "total": 1}, {"slide": 3, "sub": 0, "total": 1}, {"slide": 4, "sub": 0, "total": 1}, {"slide": 5, "sub": 0, "total": 3}, {"slide": 5, "sub": 1, "total": 3}, {"slide": 5, "sub": 2, "total": 3}, {"slide": 6, "sub": 0, "total": 1}, {"slide": 7, "sub": 0, "total": 2}, {"slide": 7, "sub": 1, "total": 2}, {"slide": 8, "sub": 0, "total": 2}, {"slide": 8, "sub": 1, "total": 2}, {"slide": 9, "sub": 0, "total": 2}, {"slide": 9, "sub": 1, "total": 2}, {"slide": 10, "sub": 0, "total": 1}, {"slide": 11, "sub": 0, "total": 2}, {"slide": 11, "sub": 1, "total": 2}, {"slide": 12, "sub": 0, "total": 1}, {"slide": 13, "sub": 0, "total": 1}, {"slide": 14, "sub": 0, "total": 1}, {"slide": 15, "sub": 0, "total": 1}, {"slide": 16, "sub": 0, "total": 1}, {"slide": 17, "sub": 0, "total": 1}, {"slide": 18, "sub": 0, "total": 1}, {"slide": 19, "sub": 0, "total": 2}, {"slide": 19, "sub": 1, "total": 2}, {"slide": 20, "sub": 0, "total": 1}, {"slide": 21, "sub": 0, "total": 2}, {"slide": 21, "sub": 1, "total": 2}, {"slide": 22, "sub": 0, "total": 1}, {"slide": 23, "sub": 0, "total": 1}, {"slide": 24, "sub": 0, "total": 1}, {"slide": 25, "sub": 0, "total": 2}, {"slide": 25, "sub": 1, "total": 2}, {"slide": 26, "sub": 0, "total": 1}, {"slide": 27, "sub": 0, "total": 1}];
+const IMGS=["../img/cabify-s00.webp","../img/cabify-s01.webp","../img/cabify-s02.webp","../img/cabify-s03.webp","../img/cabify-s04.webp","../img/cabify-s05.webp","../img/cabify-s06.webp","../img/cabify-s07.webp","../img/cabify-s08.webp","../img/cabify-s09.webp","../img/cabify-s10.webp","../img/cabify-s11.webp","../img/cabify-s12.webp","../img/cabify-s13.webp","../img/cabify-s14.webp","../img/cabify-s15.webp","../img/cabify-s16.webp","../img/cabify-s17.webp","../img/cabify-s18.webp","../img/cabify-s19.webp","../img/cabify-s20.webp","../img/cabify-s21.webp","../img/cabify-s22.webp","../img/cabify-s23.webp","../img/cabify-s24.webp","../img/cabify-s25.webp","../img/cabify-s26.webp","../img/cabify-s27.webp","../img/cabify-s28.webp","../img/cabify-s29.webp","../img/cabify-s30.webp","../img/cabify-s31.webp","../img/cabify-s32.webp","../img/cabify-s33.webp","../img/cabify-s34.webp","../img/cabify-s35.webp"];
+const TAGS={"5": {"label": "UX PRO TIP", "color": "#7C3AED"}, "7": {"label": "UX PRO TIP", "color": "#7C3AED"}, "16": {"label": "SUGERENCIA", "color": "#2563EB"}, "21": {"label": "INSIGHT PSICOLÓGICO", "color": "#DB2777"}, "22": {"label": "SUGERENCIA", "color": "#2563EB"}, "25": {"label": "INSIGHT PSICOLÓGICO", "color": "#DB2777"}, "26": {"label": "SUGERENCIA", "color": "#2563EB"}};
+const TOTAL=36;
+
+let pos=0;
+const img   = document.getElementById('slide-img');
+const pfill = document.getElementById('pfill');
+const ctr   = document.getElementById('ctr');
+const bp    = document.getElementById('bp');
+const bn    = document.getElementById('bn');
+const tag   = document.getElementById('tag');
+const hint  = document.getElementById('hint');
+const ghost = document.getElementById('slide-ghost');
+const vig   = document.getElementById('vig');
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lastTagKey = '';
+
+/* ---- gamified sidebar ---- */
+const SLIDES_N = 27;
+const sidebar = document.getElementById('sidebar');
+const strack  = document.getElementById('strack');
+const sfill   = document.getElementById('sfill');
+const smarker = document.getElementById('smarker');
+const sflag   = document.getElementById('sflag');
+const toastEl = document.getElementById('toast');
+const subdots = document.getElementById('subdots');
+const unlocked = new Set();
+let confettiDone = false;
+
+Object.keys(TAGS).forEach(s=>{
+  const d=document.createElement('div');
+  d.className='mdot';
+  d.dataset.slide=s;
+  d.dataset.label='#'+TAGS[s].label;
+  d.style.top=((s-0.5)/SLIDES_N*100)+'%';
+  d.style.setProperty('--mc',TAGS[s].color);
+  strack.appendChild(d);
+});
+
+function showToast(txt,color){
+  toastEl.textContent=txt;
+  toastEl.style.background=color||'#7C3AED';
+  toastEl.classList.remove('show');void toastEl.offsetWidth;toastEl.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t=setTimeout(()=>toastEl.classList.remove('show'),2400);
+}
+
+function updateSide(m,n){
+  const pct=m.slide/SLIDES_N*100;
+  sfill.style.height=pct+'%';
+  smarker.style.top=pct+'%';
+  if(smarker.textContent!==String(m.slide)){
+    smarker.textContent=m.slide;
+    smarker.classList.remove('pop');void smarker.offsetWidth;smarker.classList.add('pop');
+  }
+  document.querySelectorAll('.mdot').forEach(d=>{
+    const s=+d.dataset.slide;
+    d.classList.toggle('lit',s<m.slide||(s===m.slide&&m.sub>0));
+    if(s===m.slide&&m.sub>0&&!d.classList.contains('hit'))d.classList.add('hit');
+  });
+  if(m.total>1){
+    subdots.innerHTML='';
+    for(let i=0;i<m.total;i++){
+      const sp=document.createElement('span');
+      if(i<=m.sub)sp.className='f';
+      subdots.appendChild(sp);
+    }
+    subdots.classList.add('on');
+  }else subdots.classList.remove('on');
+  const t=TAGS[String(m.slide)];
+  if(t&&m.sub>0&&!unlocked.has(m.slide)){
+    unlocked.add(m.slide);
+    showToast('🏆 #'+t.label+' desbloqueado',t.color);
+  }
+  if(n===TOTAL-1){
+    sflag.classList.add('done');
+    if(!confettiDone){confettiDone=true;burst();showToast('🎉 ¡Recorrido completado!','#16a34a');if(window.goatcounter&&goatcounter.count)goatcounter.count({path:'cabify-recorrido-completado',event:true});}
+  }
+}
+
+/* click / drag scrubbing on the track */
+let scrub=false;
+function scrubTo(y){
+  const r=strack.getBoundingClientRect();
+  const frac=Math.min(1,Math.max(0,(y-r.top)/r.height));
+  const s=Math.min(SLIDES_N,Math.max(1,Math.ceil(frac*SLIDES_N)||1));
+  if(s!==META[pos].slide){
+    const i=META.findIndex(mm=>mm.slide===s);
+    if(i>-1)show(i);
+  }
+}
+strack.addEventListener('pointerdown',e=>{e.stopPropagation();scrub=true;try{strack.setPointerCapture(e.pointerId);}catch(_){}scrubTo(e.clientY);});
+strack.addEventListener('pointermove',e=>{if(scrub)scrubTo(e.clientY);});
+addEventListener('pointerup',()=>{scrub=false;});
+sidebar.addEventListener('click',e=>e.stopPropagation());
+
+/* confetti burst (no libraries) */
+function burst(){
+  if(REDUCED)return;
+  const cv=document.getElementById('confetti'),ctx=cv.getContext('2d');
+  cv.width=innerWidth;cv.height=innerHeight;cv.style.display='block';
+  const cols=['#7C3AED','#22C55E','#DB2777','#2563EB','#F59E0B','#ffffff'];
+  const P=[];
+  for(let i=0;i<150;i++)P.push({x:innerWidth/2,y:innerHeight*0.35,vx:(Math.random()-0.5)*14,vy:-Math.random()*11-3,s:Math.random()*7+4,c:cols[i%cols.length],r:Math.random()*Math.PI,vr:(Math.random()-0.5)*0.3,a:1});
+  const t0=performance.now();
+  (function f(t){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.35;p.vx*=0.99;p.r+=p.vr;p.a-=0.008;
+      ctx.save();ctx.globalAlpha=Math.max(p.a,0);ctx.translate(p.x,p.y);ctx.rotate(p.r);
+      ctx.fillStyle=p.c;ctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*0.6);ctx.restore();});
+    if(t-t0<3000)requestAnimationFrame(f);
+    else{ctx.clearRect(0,0,cv.width,cv.height);cv.style.display='none';}
+  })(t0);
+}
+
+document.getElementById('startbtn').onclick=()=>{
+  const intro=document.getElementById('intro');
+  intro.classList.add('out');
+  setTimeout(()=>{intro.style.display='none';},390);
+  document.getElementById('nav').classList.add('on');
+  sidebar.classList.add('on');
+  if(window.goatcounter&&goatcounter.count)goatcounter.count({path:'cabify-recorrido-inicio',event:true});
+  show(0);
+};
+
+function show(n){
+  if(n<0||n>=TOTAL) return;
+  const from=pos, first=!img.getAttribute('src');
+  pos=n;
+  const m=META[n];
+
+  /* slide transition: crossfade for same-slide animation frames,
+     directional slide+fade between different slides */
+  const dir=n>from?1:n<from?-1:0;
+  const sameSlide=!first&&n!==from&&META[from].slide===m.slide;
+  if(!REDUCED){
+    if(!first&&n!==from){
+      ghost.src=img.src;
+      ghost.getAnimations().forEach(a=>a.cancel());
+      ghost.animate(
+        sameSlide?[{opacity:1},{opacity:0}]
+                 :[{opacity:1,transform:'translateX(0)'},{opacity:0,transform:'translateX('+(-26*dir)+'px)'}],
+        {duration:sameSlide?260:380,easing:'ease-out'});
+    }
+    img.getAnimations().forEach(a=>a.cancel());
+  }
+  img.src=IMGS[n];
+  if(!REDUCED){
+    if(first){
+      img.animate([{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'translateY(0)'}],
+        {duration:520,easing:'cubic-bezier(.22,1,.36,1)'});
+    }else if(sameSlide){
+      img.animate([{opacity:0},{opacity:1}],{duration:300,easing:'ease-out'});
+    }else if(n!==from){
+      img.animate([{opacity:0,transform:'translateX('+(34*dir)+'px)'},{opacity:1,transform:'translateX(0)'}],
+        {duration:430,easing:'cubic-bezier(.22,1,.36,1)'});
+    }
+  }
+
+  pfill.style.width=(m.slide/27*100)+'%';
+  pfill.classList.remove('pulse');void pfill.offsetWidth;pfill.classList.add('pulse');
+  ctr.textContent=m.slide+'/27';
+  bp.disabled=(pos===0);
+  bn.disabled=(pos===TOTAL-1);
+  const t=TAGS[String(m.slide)];
+  if(t&&m.sub>0){
+    tag.textContent='#'+t.label;tag.style.background=t.color;tag.style.opacity='1';
+    const key=t.label+t.color;
+    if(key!==lastTagKey){tag.classList.remove('pop');void tag.offsetWidth;tag.classList.add('pop');}
+    lastTagKey=key;
+  }
+  else{tag.style.opacity='0';tag.classList.remove('pop');lastTagKey='';}
+  const hasNext=n+1<TOTAL&&META[n+1].slide===m.slide;
+  hint.textContent=hasNext?'✨ Clic para ver animación':'';
+  hint.className=hasNext?'on':'';
+
+  /* ambient drift: deterministic per-slide offset */
+  vig.style.transform='translate('+(((m.slide*137)%100-50)/4)+'%, '+(((m.slide*71)%100-50)/5)+'%) scale('+(1+((m.slide*53)%10)/100)+')';
+
+  updateSide(m,n);
+  if(n+1<TOTAL){const p=new Image();p.src=IMGS[n+1];}
+  if(n>0){const p2=new Image();p2.src=IMGS[n-1];}
+}
+
+function advance(){if(pos<TOTAL-1)show(pos+1);}
+
+function back(){
+  if(pos===0)return;
+  const curSlide=META[pos].slide;
+  if(META[pos].sub>0){
+    let p=pos;
+    while(p>0&&META[p-1].slide===curSlide)p--;
+    show(p);
+  }else{
+    const prevSlide=META[pos-1].slide;
+    let p=pos-1;
+    while(p>0&&META[p-1].slide===prevSlide)p--;
+    show(p);
+  }
+}
+
+document.getElementById('stage').addEventListener('click',advance);
+bn.addEventListener('click',e=>{e.stopPropagation();advance();});
+bp.addEventListener('click',e=>{e.stopPropagation();back();});
+document.addEventListener('keydown',e=>{
+  if(['ArrowRight','ArrowDown',' '].includes(e.key)){e.preventDefault();advance();}
+  if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault();back();}
+});
+let tx=0;
+document.addEventListener('touchstart',e=>{if(e.target.closest&&e.target.closest('#sidebar'))return;tx=e.touches[0].clientX;},{passive:true});
+document.addEventListener('touchend',e=>{
+  if(e.target.closest&&e.target.closest('#sidebar'))return;
+  const dx=e.changedTouches[0].clientX-tx;
+  if(Math.abs(dx)>50)dx<0?advance():back();
+},{passive:true});
+</script>
+<script data-goatcounter="https://maiteestanga.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</body>
+</html>
